@@ -132,7 +132,7 @@ func TestImpactOracle(t *testing.T) {
 		{"file refused", "LFI", refuse, []citedExchange{cite("proof", at+"/../../etc/passwd", 404, "")}},
 		{"file refused, the claim is blind", "Blind LFI", doubt, []citedExchange{cite("proof", at+"/../../etc/passwd", 404, "")}},
 
-		{"another class", "NoSQL injection", ok, []citedExchange{cite("proof", at, 403, "")}},
+		{"another class", "LDAP injection", ok, []citedExchange{cite("proof", at, 403, "")}},
 		{"two classes", "Open Redirect to XSS", ok, []citedExchange{cite("proof", at, 403, "")}},
 
 		{"cors reflects origin with credentials", "CORS misconfiguration", ok, []citedExchange{cite("proof", at, 200, "secret", "req:Origin", "https://evil.test", "Access-Control-Allow-Origin", "https://evil.test", "Access-Control-Allow-Credentials", "true")}},

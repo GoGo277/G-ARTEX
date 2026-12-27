@@ -110,10 +110,12 @@ func TestImpactClasses(t *testing.T) {
 		"cmdi": "rce", "OS command execution": "rce", "Command injection": "rce", "JWT accepted without a signature": "jwt", "Algorithm confusion": "jwt",
 		"Host header injection": "host_header_injection", "Host header poisoning": "host_header_injection", "Password reset poisoning": "host_header_injection",
 		"Web cache poisoning": "cache_poisoning", "Cache poisoning": "cache_poisoning", "Web cache deception": "cache_poisoning",
+		"NoSQL injection": "nosqli", "MongoDB injection": "nosqli", "NoSQLi": "nosqli", "Operator injection": "nosqli", "CWE-943": "nosqli",
+		"CRLF injection": "crlf_injection", "HTTP response splitting": "crlf_injection", "Header injection": "crlf_injection", "CWE-93": "crlf_injection",
 
 		// Shown in another way, or by nothing that is recorded.
-		"NoSQL injection": "", "MongoDB SQL injection": "", "LDAP injection": "", "XPath injection": "", "CSS injection": "", "Prompt injection": "",
-		"CSV injection": "", "Log injection": "", "CRLF injection": "", "HTML injection": "", "Header injection": "",
+		"MongoDB SQL injection": "", "LDAP injection": "", "XPath injection": "", "CSS injection": "", "Prompt injection": "",
+		"CSV injection": "", "Log injection": "", "HTML injection": "",
 		"Client-side template injection": "", "AngularJS template injection": "", "Authentication bypass": "", "Arbitrary file write via path traversal": "",
 		"File upload path traversal": "", "Path traversal writes a file": "", "Path traversal deletes files": "", "JWT secret leaked": "", "JWT does not expire": "", "CSV code injection": "", "Information disclosure": "", "": "",
 		"File disclosure": "", "Zip slip path traversal": "", "JWT jku header": "", "JWT with a huge PBES2 count": "", "JWT comparison leaks timing": "",
