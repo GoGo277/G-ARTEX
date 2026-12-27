@@ -59,6 +59,10 @@ var (
 	impactXXERe       = regexp.MustCompile(` xxe | xml external entit(?:y|ies) | cwe 0*611 `)
 	impactJWTRe       = regexp.MustCompile(` jwt | json web token | algorithm confusion | alg none | cwe 0*347 `)
 	impactRaceRe      = regexp.MustCompile(` race condition | toctou | limit overrun | double spend | cwe 0*(?:362|367) `)
+	impactCORSRe      = regexp.MustCompile(` cors | cross origin resource sharing | access control allow origin | cwe 0*942 `)
+	// A permissive cross-domain policy claim about a plugin file (crossdomain.xml,
+	// clientaccesspolicy.xml) is judged from the file, not from CORS response headers.
+	impactNotCORSRe = regexp.MustCompile(` crossdomain | clientaccesspolicy | flash | silverlight `)
 
 	// Classes that share their words with one above and show in another way.
 	impactNotSQLiRe = regexp.MustCompile(` no sql | mongo\w* `)
@@ -137,6 +141,7 @@ const (
 	impactClassSSRF = "ssrf"
 	impactClassXXE  = "xxe"
 	impactClassRace = "race"
+	impactClassCORS = "cors"
 )
 
 // impactCallbackClasses are those that a callback shows.
@@ -179,6 +184,7 @@ func impactClassOf(in db.RecordFindingInput) (class string, judge func([]citedEx
 		{impactClassXXE, false, impactXXERe, nil, func(x cites) impactVerdict { return judgeSSRF(x, "an XML external entity") }},
 		{"jwt", false, impactJWTRe, impactNotJWTRe, judgeJWT},
 		{impactClassRace, false, impactRaceRe, nil, judgeRace},
+		{impactClassCORS, true, impactCORSRe, impactNotCORSRe, judgeCORS},
 	} {
 		if c.re.MatchString(claim) && (c.not == nil || !c.not.MatchString(claim)) {
 			found = append(found, c)
@@ -473,6 +479,126 @@ func judgeXSS(cited []citedExchange, stored, quiet bool) impactVerdict {
 		return impactVerdict{doubt: "stored cross-site scripting is claimed, and every cited answer has an empty body; the page that renders the payload is not cited."}
 	}
 	return impactVerdict{refuse: "cross-site scripting is claimed, but every cited answer has an empty body, so no page could run the payload: " + impactStatuses(proofs) + "."}
+}
+
+// reqHeader returns the first request header with the given name, trimmed.
+func (x citedExchange) reqHeader(name string) string {
+	for _, h := range x.Headers {
+		if strings.EqualFold(strings.TrimSpace(h.Name), name) {
+			return strings.TrimSpace(h.Value)
+		}
+	}
+	return ""
+}
+
+// judgeCORS judges a cross-origin-resource-sharing misconfiguration from the
+// response's CORS headers alone, which browser rules make deterministic. The
+// finding is a cross-origin site that can read a response meant for a logged-in
+// user: that needs Access-Control-Allow-Origin to name an attacker-controlled
+// origin AND Access-Control-Allow-Credentials: true on a 2xx answer that has a
+// body to steal. Two shapes that get reported but are not exploitable are
+// refused or doubted: a wildcard `*` (browsers never send credentials to it),
+// and a reflected origin without credentials (only data available with no
+// session is exposed). An origin that is the target's own is no cross-origin
+// trust at all.
+func judgeCORS(cited []citedExchange) impactVerdict {
+	proofs := impactProofs(cited)
+	if len(proofs) == 0 {
+		return impactVerdict{doubt: "a CORS misconfiguration is claimed, and no proof exchange carrying the cross-origin response is cited. Cite the answer whose Access-Control-Allow-Origin names an attacker origin."}
+	}
+	const acClaim = " The finding needs Access-Control-Allow-Origin to name an attacker origin and Access-Control-Allow-Credentials: true on an answer with a body."
+	var doubt, refuse string
+	for _, x := range proofs {
+		acao := strings.TrimSpace(x.header("Access-Control-Allow-Origin"))
+		creds := strings.EqualFold(strings.TrimSpace(x.header("Access-Control-Allow-Credentials")), "true")
+		switch {
+		case acao == "":
+			if refuse == "" {
+				refuse = x.ID + " carries no Access-Control-Allow-Origin, so the server grants no cross-origin read." + acClaim
+			}
+			continue
+		case acao == "*":
+			if refuse == "" {
+				refuse = x.ID + " allows any origin with a wildcard `*`, which browsers forbid from sending credentials, so only data available without a session is exposed." + acClaim
+			}
+			continue
+		}
+		origin := x.reqHeader("Origin")
+		host := exchangeHost(x.URL)
+		acaoHost := exchangeHost(acao)
+		exploitable := creds && x.succeeded() && !x.empty()
+		switch {
+		case strings.EqualFold(acao, "null"):
+			if creds {
+				if exploitable {
+					return impactVerdict{}
+				}
+				if doubt == "" {
+					doubt = x.ID + " returns Access-Control-Allow-Origin: null with credentials, but its answer is not a 2xx with a body to read."
+				}
+			} else if doubt == "" {
+				doubt = x.ID + " returns Access-Control-Allow-Origin: null without credentials, so only data available without a session is exposed."
+			}
+		case origin != "" && strings.EqualFold(strings.TrimRight(acao, "/"), strings.TrimRight(origin, "/")) && !sameSite(acaoHost, host):
+			// The response reflects the cross-origin request's own Origin.
+			if creds {
+				if exploitable {
+					return impactVerdict{}
+				}
+				if doubt == "" {
+					doubt = x.ID + " reflects the attacker origin and allows credentials, but its answer is not a 2xx with a body to read."
+				}
+			} else if doubt == "" {
+				doubt = x.ID + " reflects the request origin but does not set Access-Control-Allow-Credentials: true, so only data available without a session is exposed."
+			}
+		case acaoHost != "" && sameSite(acaoHost, host):
+			if refuse == "" {
+				refuse = x.ID + " allows only the target's own origin, which grants no cross-origin trust." + acClaim
+			}
+		default:
+			// A fixed third-party origin, not the request's own: whether it is
+			// attacker-controlled is not shown by these headers.
+			if doubt == "" {
+				doubt = x.ID + " trusts a fixed origin (" + acao + ") that is not the cited request's Origin; whether an attacker controls it is not shown here."
+			}
+		}
+	}
+	if doubt != "" {
+		return impactVerdict{doubt: doubt}
+	}
+	if refuse != "" {
+		return impactVerdict{refuse: refuse}
+	}
+	return impactVerdict{}
+}
+
+// exchangeHost returns the lowercase host of a URL or a bare origin, "" when it
+// cannot be read.
+func exchangeHost(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+}
+
+// sameSite reports whether two hosts share a registrable domain (so one is not
+// cross-origin trust granted to a third party). An unreadable host is treated as
+// its own, which keeps judgeCORS from refusing on a parse failure.
+func sameSite(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if strings.EqualFold(a, b) {
+		return true
+	}
+	ra, _ := db.RootDomain(a)
+	rb, _ := db.RootDomain(b)
+	return ra != "" && strings.EqualFold(ra, rb)
 }
 
 func judgeAccess(cited []citedExchange) impactVerdict {
