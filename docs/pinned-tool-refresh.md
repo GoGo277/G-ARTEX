@@ -75,15 +75,40 @@ and becomes a standing, dated issue until someone bumps it.
 
 ## 2. Community wordlists
 
-`wordlists/fetch-seclists.sh --check` already HEAD-checks every pinned
-upstream wordlist URL without downloading anything - run it on the same
-cadence as the tool check above (the two are independent; there is no reason
-to couple them to the same workflow run, since a wordlist source moving is
-unrelated to a binary release). When a source's pinned commit or gist
-revision needs bumping, the script's own header comment explains the
-process: download the new revision, `sha256sum` it, edit the pinned value in
-the tier table, and re-run the full `--small`/`--medium`/`--full` fetch to
-confirm the merge and dedupe still produce a sane `MANIFEST.txt`.
+`wordlists/fetch-seclists.sh --check` HEAD-checks every pinned upstream
+wordlist URL without downloading anything - useful to confirm a pin is still
+*reachable*, but it says nothing about whether a *newer* upstream revision
+exists.
+
+[`scripts/check_wordlist_versions.py`](../scripts/check_wordlist_versions.py)
+answers that instead: it reads the pinned `*_REV` values straight out of
+`fetch-seclists.sh` and asks the GitHub API for each source's latest commit
+(SecLists, OneListForAll, n0kovo_subdomains, api_wordlist) or latest gist
+revision (the two Jhaddix gists).
+
+```sh
+# Report drift only:
+python3 scripts/check_wordlist_versions.py
+
+# Report drift and write ready-to-paste VAR="..." lines for anything outdated:
+python3 scripts/check_wordlist_versions.py --output-md drift.md
+```
+
+Exit code `0` means every checked source is current, `1` means at least one
+is behind, `2` means a lookup failed. `ASSETNOTE_DATE` (the two Assetnote
+`/data/manual` feeds) is a dated CDN file with no API to check against and is
+not covered by this script - review it by hand on the same cadence.
+
+**[`.github/workflows/wordlist-versions.yml`](../.github/workflows/wordlist-versions.yml)**
+runs this weekly (also on-demand via `workflow_dispatch`, on a different day
+than the tool-drift workflow above since the two are unrelated) and, on
+drift, opens or updates its own tracking issue. It never edits
+`fetch-seclists.sh` and never opens a pull request. When a source's pinned
+commit or gist revision needs bumping, the script's own header comment
+explains the full process: download the new revision, `sha256sum` it, edit
+the pinned value in the tier table, and re-run the full
+`--small`/`--medium`/`--full` fetch to confirm the merge and dedupe still
+produce a sane `MANIFEST.txt`, then open a normal pull request.
 
 The **bundled, committed** wordlists (`wordlists/common.txt`, `api.txt`,
 `subdomains.txt`, `params.txt` - see [`wordlists/README.md`](../wordlists/README.md))
