@@ -220,7 +220,7 @@ func TestImpactOracleNeedsWholeExchanges(t *testing.T) {
 			t.Errorf("%s: %s", name, got)
 		}
 	}
-	in.VulnClass = "csrf"
+	in.VulnClass = "subdomain takeover"
 	if got := run(exchangeRecorder{x: empty}, refs); got != "" {
 		t.Errorf("a class without a check: %s", got)
 	}
