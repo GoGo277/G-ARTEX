@@ -112,13 +112,16 @@ func TestImpactClasses(t *testing.T) {
 		"Web cache poisoning": "cache_poisoning", "Cache poisoning": "cache_poisoning", "Web cache deception": "cache_poisoning",
 		"NoSQL injection": "nosqli", "MongoDB injection": "nosqli", "NoSQLi": "nosqli", "Operator injection": "nosqli", "CWE-943": "nosqli",
 		"CRLF injection": "crlf_injection", "HTTP response splitting": "crlf_injection", "Header injection": "crlf_injection", "CWE-93": "crlf_injection",
+		"CSV injection": "csv_injection", "CSV code injection": "csv_injection", "Formula injection": "csv_injection", "Spreadsheet injection": "csv_injection", "CWE-1236": "csv_injection",
+		"Zip slip path traversal": "file_write_traversal", "Arbitrary file write via path traversal": "file_write_traversal", "File upload path traversal": "file_write_traversal",
+		"Path traversal writes a file": "file_write_traversal", "Path traversal deletes files": "file_write_traversal",
 
 		// Shown in another way, or by nothing that is recorded.
 		"MongoDB SQL injection": "", "LDAP injection": "", "XPath injection": "", "CSS injection": "", "Prompt injection": "",
-		"CSV injection": "", "Log injection": "", "HTML injection": "",
-		"Client-side template injection": "", "AngularJS template injection": "", "Authentication bypass": "", "Arbitrary file write via path traversal": "",
-		"File upload path traversal": "", "Path traversal writes a file": "", "Path traversal deletes files": "", "JWT secret leaked": "", "JWT does not expire": "", "CSV code injection": "", "Information disclosure": "", "": "",
-		"File disclosure": "", "Zip slip path traversal": "", "JWT jku header": "", "JWT with a huge PBES2 count": "", "JWT comparison leaks timing": "",
+		"Log injection": "", "HTML injection": "",
+		"Client-side template injection": "", "AngularJS template injection": "", "Authentication bypass": "",
+		"JWT secret leaked": "", "JWT does not expire": "", "Information disclosure": "", "": "",
+		"File disclosure": "", "JWT jku header": "", "JWT with a huge PBES2 count": "", "JWT comparison leaks timing": "",
 
 		// A chain is more than either of its classes.
 		"SQL injection to RCE": "", "SSTI CWE-94": "", "Open Redirect to XSS": "", "SSRF through XXE": "", "IDOR through JWT": "", "CWE-890": "", "CWE-789": "",
@@ -152,7 +155,9 @@ func TestImpactClasses(t *testing.T) {
 		"SQL injection":      {"with no SQL", "in MongoDB"},
 		"Template injection": {"client side", "CSTI", "AngularJS", "Vue.js"},
 		"Code injection":     {"HTML", "CSS", "JavaScript", "client-side", "prompt", "CSV", "formula"},
-		"Path traversal":     {"writes", "uploads", "overwrites", "deletes", "removes", "creates", "move", "moves", "moving", "extraction", "zip slip"},
+		// "overwrites" and "zip slip" moved out: file_write_traversal now
+		// judges "Path traversal overwrites ..." and "... zip slip" by name.
+		"Path traversal": {"writes", "uploads", "deletes", "removes", "creates", "move", "moves", "moving", "extraction"},
 		"JWT": {"secret", "leak", "exposed", "disclosure", "expiry", "storage", "stored", "lifetime", "revoked", "logout", "hardcoded", "hard-coded", "URL", "jku", "x5u",
 			"jwks", "PBES2", "DoS", "denial of service", "resource", "timing", "verbose", "error", "stack trace"},
 	} {
