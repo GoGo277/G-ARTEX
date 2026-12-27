@@ -268,6 +268,14 @@ class Handler(BaseHTTPRequestHandler):
         if obj is None:
             obj = {"error": ERROR_WORDS.get(status, "bad_request")}
         body = json_bytes(obj)
+        # Logged before any response byte reaches the client: once the client
+        # sees the response it may act on it immediately (a test asserting on
+        # the log, a caller closing the connection), racing this thread's own
+        # trailing statements with no synchronization between them. Fixed
+        # words only: a method or path outside the routes is request content.
+        method = self.command if self.command in KNOWN_METHODS else "OTHER"
+        path = getattr(self, "path", None)
+        LOG.info("%s %s %d", method, path if path in ROUTES else "-", status)
         self.close_connection = True
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -277,10 +285,6 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
-        # Fixed words only: a method or path outside the routes is request content.
-        method = self.command if self.command in KNOWN_METHODS else "OTHER"
-        path = getattr(self, "path", None)
-        LOG.info("%s %s %d", method, path if path in ROUTES else "-", status)
 
     def send_error(self, code, message=None, explain=None):
         # Protocol errors found before routing: same JSON, nothing echoed.
