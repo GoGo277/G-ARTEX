@@ -32,11 +32,21 @@ Any input that could plausibly reach a shell or an `exec`/`system`/`popen`-style
 - **Java**: deserialization of user-controlled `ObjectInputStream` data with a known gadget chain (ysoserial-style, matched to the libraries actually on the classpath — don't fire a gadget blind), Spring SpEL evaluation of user input (overlaps with the `ssti`/Thymeleaf path in the `ssti` skill), `ProcessBuilder`/`Runtime.exec` reached through a reflection-based gadget.
 - **Node.js**: `eval`/`Function()`/`vm.runInContext` on user input (a VM "sandbox" that doesn't actually isolate `process` is a common escape), `child_process.exec` built from unsanitized input (shell rules as Step 1 again), template-engine SSTI chains documented in the `ssti` skill.
 
+## Step 5: proving impact after confirmation, without building a C2 channel
+
+Once Step 2 has already confirmed execution, resist the pull to escalate into a reverse shell, a persistence mechanism, or any lasting foothold — that is a different category of activity than what this skill (or ARTEX generally) is built for, and almost every bug bounty program's rules explicitly forbid it regardless of how cleanly it could be done. What actually strengthens a report instead:
+
+- **Read, don't hold open**: one or two more identifying commands beyond Step 2's confirmation — `id`/`whoami` plus, where useful, `hostname`, `pwd`, or a version string — to state the privilege level reached (root vs. an unprivileged service account changes severity materially) and whether a container/sandbox boundary is visible (a `.dockerenv` file, a container-shaped hostname, a cgroup path in `/proc/self/cgroup`) so the report states the actual blast radius instead of assuming the worst.
+- **Prefer a callback over a shell** when the target doesn't reflect command output at all: a `dnslog` callback already proves the primitive (Step 2's blind case) without needing anything resembling an interactive channel.
+- **State severity from what was actually reached**, not from what a real attacker could theoretically do next — "root on the application container" and "root on the host, reachable from every other tenant" are different findings; only report the stronger one if you have evidence for it (a mounted host path, a cloud-metadata service reachable from inside, confirmed via the `ssrf` skill's Step 2), not because root access makes it plausible.
+- Never leave anything running: no reverse shell left connected, no cron job, no webshell file, no added SSH key or user — the proof is the command's output or callback, already captured as evidence; nothing needs to persist after that.
+
 ## Boundaries
 
 - Run only identifying, non-destructive commands as proof (`id`, `whoami`, `hostname`, a version string) — never a destructive command, and never pivot beyond the single host/process needed to prove the primitive without separate authorization for that pivot.
 - A gadget chain (deserialization) is tried only once the library/version on the classpath is actually known, not fired speculatively across every public gadget.
 - OOB callbacks use `dnslog`, never a public callback service, same as every other skill this session.
+- Never establish a reverse shell, implant, or any other persistent/C2-style channel — Step 5 above is the ceiling for impact proof here, not a stepping stone to one.
 
 ## Reporting bar
 
