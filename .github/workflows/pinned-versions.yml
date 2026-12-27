@@ -1,0 +1,66 @@
+name: pinned tool drift
+
+# Dependabot (.github/dependabot.yml) already keeps the digest-pinned base
+# images, GitHub Actions, Go modules and npm lockfiles current. It does not
+# understand the checksum-pinned binaries and the tag+commit-pinned git
+# checkouts in Dockerfile's tools stage (nuclei, httpx, subfinder, katana,
+# ffuf, dalfox, nuclei-templates, sqlmap) - those are fetched by a raw curl
+# or git clone and verified against a value hand-pinned in Dockerfile, which
+# no dependency bot parses. nuclei-templates in particular is the actual
+# vulnerability-detection signature set this image ships; it had no
+# freshness check of any kind before this workflow.
+#
+# This workflow only reports drift and, for release-asset tools, recomputes
+# the new sha256 digests itself (never trusting an upstream checksum
+# manifest, matching Dockerfile's own stated policy) so a maintainer has a
+# ready-to-paste ARG block. It never edits Dockerfile and never opens a pull
+# request: every pinned value stays a deliberate, reviewed choice (see
+# docs/pinned-tool-refresh.md). On drift it opens or updates one tracking
+# issue; on no drift it does nothing.
+
+on:
+  schedule:
+    # Wednesdays, 07:12 UTC: a quiet day/time, not the hour or half hour.
+    - cron: '12 7 * * 3'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: check pinned tools against upstream
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          python3 scripts/check_pinned_versions.py --output-md /tmp/report.md
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: open or update the tracking issue on drift
+        if: steps.check.outputs.exit_code == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          title="Pinned tool drift: a hand-pinned build tool is behind upstream"
+          existing="$(gh issue list --search "in:title \"$title\"" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file /tmp/report.md
+          else
+            gh issue create --title "$title" --body-file /tmp/report.md --label enhancement
+          fi
+
+      - name: fail loudly on a lookup error
+        if: steps.check.outputs.exit_code == '2'
+        run: |
+          echo "::error::check_pinned_versions.py could not check every tool (see the job log above); not drawing a drift conclusion this run."
+          exit 1
