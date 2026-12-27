@@ -40,7 +40,12 @@ arm64 assets itself and computes their sha256 **locally**, the same way
 Dockerfile's own `fetch()` function does. It never trusts an upstream
 checksum manifest (see the `ARG NODE_SHA256_*` comment in Dockerfile for why:
 a manifest can be swapped along with a compromised release; a digest computed
-independently of the artifact's own publisher cannot).
+independently of the artifact's own publisher cannot). The same script also
+covers `NODE_VERSION`: it checks nodejs.org/dist's own index for the newest
+patch/minor release still on the pinned major line (never proposing an
+unprompted major bump - that stays a separate, deliberate decision) and, with
+`--verify`, downloads and hashes the real tarball itself rather than trusting
+nodejs.org's own SHASUMS file, for the same reason.
 
 ```sh
 # Report drift only (fast, no downloads):
