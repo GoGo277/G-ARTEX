@@ -185,6 +185,8 @@ func impactClassOf(in db.RecordFindingInput) (class string, judge func([]citedEx
 		{"jwt", false, impactJWTRe, impactNotJWTRe, judgeJWT},
 		{impactClassRace, false, impactRaceRe, nil, judgeRace},
 		{impactClassCORS, true, impactCORSRe, impactNotCORSRe, judgeCORS},
+		{impactClassClickjacking, true, impactClickjackRe, nil, judgeClickjacking},
+		{impactClassCSRF, true, impactCSRFRe, nil, judgeCSRF},
 	} {
 		if c.re.MatchString(claim) && (c.not == nil || !c.not.MatchString(claim)) {
 			found = append(found, c)
