@@ -75,6 +75,8 @@ GIT_TOOLS = (
     GitTool("SQLMAP", "sqlmapproject/sqlmap"),
 )
 
+NODE_DIST_INDEX = "https://nodejs.org/dist/index.json"
+
 _ARG_RE = re.compile(r'^ARG\s+(\w+)\s*=\s*(\S+)\s*$', re.MULTILINE)
 
 
@@ -165,6 +167,42 @@ def check_git_tool(tool: GitTool, pinned: dict[str, str], token: Optional[str]) 
     return out
 
 
+def latest_node_patch(major: str) -> str:
+    """Returns the newest version:major.minor.patch (no leading v) still on
+    nodejs.org/dist's index for the given major line (e.g. "22"), so a drift
+    report proposes a patch/minor bump within the pinned major, never an
+    unprompted jump to a newer major - that stays a deliberate, separate
+    decision. Raises if the pinned major no longer appears in the index at
+    all (it may have gone end-of-life)."""
+    data = http_json(NODE_DIST_INDEX, None)
+    prefix = f"v{major}."
+    for entry in data:  # nodejs.org lists newest first
+        if entry["version"].startswith(prefix):
+            return entry["version"][1:]
+    raise RuntimeError(f"node {major}.x is no longer listed at {NODE_DIST_INDEX} - it may be end-of-life; this is not a patch bump, review the major line by hand")
+
+
+def check_node_tool(pinned: dict[str, str], verify: bool) -> dict:
+    current_version = pinned.get("NODE_VERSION", "")
+    major = current_version.split(".")[0] if current_version else ""
+    if not major:
+        raise RuntimeError("NODE_VERSION not found in Dockerfile")
+    latest = latest_node_patch(major)
+    out = {"name": "NODE", "repo": "nodejs.org/dist", "pinned": current_version, "latest": latest, "outdated": current_version != latest}
+    if out["outdated"] and verify:
+        new_hashes = {}
+        for arch, node_arch in (("amd64", "x64"), ("arm64", "arm64")):
+            url = f"https://nodejs.org/dist/v{latest}/node-v{latest}-linux-{node_arch}.tar.xz"
+            new_hashes[arch] = download_sha256(url)
+        out["new_sha256"] = new_hashes
+        out["dockerfile_args"] = (
+            f"ARG NODE_VERSION={latest}\n"
+            f"ARG NODE_SHA256_AMD64={new_hashes['amd64']}\n"
+            f"ARG NODE_SHA256_ARM64={new_hashes['arm64']}"
+        )
+    return out
+
+
 def render_report(results: list[dict], errors: int = 0) -> str:
     lines = ["# Pinned-tool drift report", ""]
     if not results:
@@ -223,6 +261,11 @@ def main(argv: list[str] | None = None) -> int:
         except (urllib.error.URLError, urllib.error.HTTPError, KeyError, RuntimeError) as e:
             errors += 1
             print(f"error checking {tool.name}: {e}", file=sys.stderr)
+    try:
+        results.append(check_node_tool(pinned, verify=not args.no_verify))
+    except (urllib.error.URLError, urllib.error.HTTPError, KeyError, RuntimeError) as e:
+        errors += 1
+        print(f"error checking NODE: {e}", file=sys.stderr)
 
     report = render_report(results, errors)
     print(report)

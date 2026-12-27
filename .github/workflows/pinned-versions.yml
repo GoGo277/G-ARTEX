@@ -4,9 +4,10 @@ name: pinned tool drift
 # images, GitHub Actions, Go modules and npm lockfiles current. It does not
 # understand the checksum-pinned binaries and the tag+commit-pinned git
 # checkouts in Dockerfile's tools stage (nuclei, httpx, subfinder, katana,
-# ffuf, dalfox, nuclei-templates, sqlmap) - those are fetched by a raw curl
-# or git clone and verified against a value hand-pinned in Dockerfile, which
-# no dependency bot parses. nuclei-templates in particular is the actual
+# ffuf, dalfox, nuclei-templates, sqlmap), or the manual curl+digest fetch of
+# Node itself (ARG NODE_VERSION) - those are fetched by a raw curl or git
+# clone and verified against a value hand-pinned in Dockerfile, which no
+# dependency bot parses. nuclei-templates in particular is the actual
 # vulnerability-detection signature set this image ships; it had no
 # freshness check of any kind before this workflow.
 #

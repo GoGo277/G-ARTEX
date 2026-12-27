@@ -28,6 +28,9 @@ class TestParseDockerfileArgs(unittest.TestCase):
             with self.subTest(tool=tool.name):
                 self.assertIn(f"{tool.name}_VERSION", pinned)
                 self.assertRegex(pinned[f"{tool.name}_COMMIT"], r"^[0-9a-f]{40}$")
+        self.assertRegex(pinned["NODE_VERSION"], r"^\d+\.\d+\.\d+$")
+        self.assertRegex(pinned["NODE_SHA256_AMD64"], r"^[0-9a-f]{64}$")
+        self.assertRegex(pinned["NODE_SHA256_ARM64"], r"^[0-9a-f]{64}$")
 
     def test_ignores_non_arg_lines_and_handles_blank_input(self) -> None:
         text = "FROM debian\nENV X=1\n# ARG NOT_REAL=1\nARG REAL_VERSION=v1.2.3\n"
@@ -100,6 +103,7 @@ class TestMainExitCode(unittest.TestCase):
             + [f"ARG {t.name}_SHA256_ARM64=" + "b" * 64 for t in cpv.RELEASE_TOOLS]
             + [f"ARG {t.name}_VERSION=v9.9.9" for t in cpv.GIT_TOOLS]
             + [f"ARG {t.name}_COMMIT=" + "c" * 40 for t in cpv.GIT_TOOLS]
+            + ["ARG NODE_VERSION=9.9.9"]
         )
         with tempfile.NamedTemporaryFile("w", suffix=".Dockerfile", delete=False) as f:
             f.write(pinned_text)
@@ -107,16 +111,86 @@ class TestMainExitCode(unittest.TestCase):
         try:
             orig_release = cpv.latest_release_tag
             orig_tagcommit = cpv.latest_tag_and_commit
+            orig_node = cpv.latest_node_patch
             cpv.latest_release_tag = lambda repo, token: "v9.9.9"
             cpv.latest_tag_and_commit = lambda repo, token: ("v9.9.9", "c" * 40)
+            cpv.latest_node_patch = lambda major: "9.9.9"
             try:
                 code = cpv.main(["--dockerfile", path])
             finally:
                 cpv.latest_release_tag = orig_release
                 cpv.latest_tag_and_commit = orig_tagcommit
+                cpv.latest_node_patch = orig_node
         finally:
             pathlib.Path(path).unlink(missing_ok=True)
         self.assertEqual(code, 0)
+
+
+class TestNodeTool(unittest.TestCase):
+    def test_latest_node_patch_picks_newest_within_the_pinned_major(self) -> None:
+        fake_index = [{"version": "v23.1.0"}, {"version": "v22.23.5"}, {"version": "v22.23.4"}, {"version": "v20.18.0"}]
+        orig = cpv.http_json
+        cpv.http_json = lambda url, token: fake_index
+        try:
+            self.assertEqual(cpv.latest_node_patch("22"), "22.23.5")
+            self.assertEqual(cpv.latest_node_patch("20"), "20.18.0")
+        finally:
+            cpv.http_json = orig
+
+    def test_latest_node_patch_raises_when_the_major_is_gone(self) -> None:
+        orig = cpv.http_json
+        cpv.http_json = lambda url, token: [{"version": "v24.0.0"}]
+        try:
+            with self.assertRaisesRegex(RuntimeError, "end-of-life"):
+                cpv.latest_node_patch("22")
+        finally:
+            cpv.http_json = orig
+
+    def test_check_node_tool_reports_no_drift_when_current(self) -> None:
+        orig = cpv.latest_node_patch
+        cpv.latest_node_patch = lambda major: "22.23.4"
+        try:
+            out = cpv.check_node_tool({"NODE_VERSION": "22.23.4"}, verify=True)
+            self.assertFalse(out["outdated"])
+            self.assertNotIn("new_sha256", out)
+        finally:
+            cpv.latest_node_patch = orig
+
+    def test_check_node_tool_without_verify_has_no_hash_block(self) -> None:
+        orig = cpv.latest_node_patch
+        cpv.latest_node_patch = lambda major: "22.99.0"
+        try:
+            out = cpv.check_node_tool({"NODE_VERSION": "22.23.4"}, verify=False)
+            self.assertTrue(out["outdated"])
+            self.assertNotIn("new_sha256", out)
+            self.assertNotIn("dockerfile_args", out)
+        finally:
+            cpv.latest_node_patch = orig
+
+    def test_check_node_tool_verify_maps_amd64_to_x64_in_the_download_url(self) -> None:
+        seen_urls = []
+
+        def fake_download(url: str) -> str:
+            seen_urls.append(url)
+            return "d" * 64
+
+        orig_latest, orig_download = cpv.latest_node_patch, cpv.download_sha256
+        cpv.latest_node_patch = lambda major: "22.99.0"
+        cpv.download_sha256 = fake_download
+        try:
+            out = cpv.check_node_tool({"NODE_VERSION": "22.23.4"}, verify=True)
+            self.assertTrue(out["outdated"])
+            self.assertEqual(out["new_sha256"], {"amd64": "d" * 64, "arm64": "d" * 64})
+            self.assertIn("ARG NODE_VERSION=22.99.0", out["dockerfile_args"])
+            self.assertIn("ARG NODE_SHA256_AMD64=" + "d" * 64, out["dockerfile_args"])
+            self.assertIn("node-v22.99.0-linux-x64.tar.xz", seen_urls[0])
+            self.assertIn("node-v22.99.0-linux-arm64.tar.xz", seen_urls[1])
+        finally:
+            cpv.latest_node_patch, cpv.download_sha256 = orig_latest, orig_download
+
+    def test_raises_when_node_version_missing_from_dockerfile(self) -> None:
+        with self.assertRaises(RuntimeError):
+            cpv.check_node_tool({}, verify=False)
 
 
 if __name__ == "__main__":
