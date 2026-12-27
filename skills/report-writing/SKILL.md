@@ -7,9 +7,18 @@ description: "Invoke this skill when drafting the human-readable write-up for a 
 
 A confirmed finding with bound evidence is necessary; **a write-up a triager can read once, reproduce without guessing, and rate correctly on the first pass** is what actually gets it accepted, prioritized, and paid well. Across the thousands of publicly disclosed reports on HackerOne's Hacktivity and Bugcrowd's Crowdstream, the ones that triage fastest and pay best share a recognizable shape — not because of clever wording, but because they remove every reason for a triager to ask a follow-up question or doubt the severity. This skill is about that shape. It is never about claiming more than `finding-evidence` already proved: every sentence here has to trace back to bound evidence, exactly as `update_finding_report`'s `evidence_quotes` already requires verbatim, bound lines — this skill is how to arrange true claims persuasively, not how to make a weaker finding sound stronger than it is.
 
-## Step 1: a title that states the primitive and the concrete consequence, not just the class name
+## Step 1: a title that names the exact mechanism and variant, not just the class name
 
-Weak: `XSS in profile page`. Strong: `Stored XSS in profile bio field leads to session theft and full account takeover`. The weak version makes a triager open the report to find out if it matters; the strong version tells them before they click. Name: the vulnerability class, the exact sink/endpoint, and the worst *proven* consequence — not the worst theoretical one. If the proven consequence is modest, say so precisely (`Stored XSS in profile bio field (self-XSS only; requires the victim to view their own profile)`) rather than inflating the title to something Step 1's own evidence won't back up in the body.
+Pulling the top-paid titles per class from a 15,000-report public HackerOne dataset (`reddelexc/hackerone-reports`) shows a consistent pattern that corrects a common assumption: most high-bounty titles do **not** dramatize the consequence — they name the **exact endpoint/parameter/feature** and the **precise variant** of the bug:
+
+- `SQL Injection in report_xml.php through countryFilter[] parameter` ($25,000) — the file and the exact parameter, not "SQL injection vulnerability."
+- `Server Side Request Forgery (SSRF) via Analytics Reports` ($25,000), `Full Response SSRF via Google Drive` ($17,576), `Blind SSRF to internal services in matrix preview_link API` ($6,000) — the variant (`Full Response`, `Blind`) and the exact feature, every time.
+- `Stored XSS in markdown via the DesignReferenceFilter` ($16,000), `Time-Based SQL injection at city-mobil.ru` ($15,000) — variant first, then location.
+- `Arbitrary file read via the bulk imports UploadsPipeline` ($29,000), `Steal private objects of other projects via project import` ($20,000) — plain-language description of what was read/stolen and through which feature, with no class jargon at all in some of the very highest earners.
+
+The weaker titles in the same dataset (`open redirect in rfc6749`, generic `$1,000–$3,000` entries) are weak for being *too generic about the location*, not for failing to state an impact — "which library/endpoint/parameter" carries more signal to a triager than a dramatized consequence clause does. State the consequence explicitly in the title only when a genuine escalation chain is proven beyond the base primitive (`CSRF leads to Kubernetes cluster compromise`, `Open Redirect leak of authenticity_token lead to full account take over` — both real, both chained, both earning accordingly) — see Step 3. A base-class finding with no further chain gets a precise, mechanism-naming title, not an inflated one.
+
+If the proven consequence is modest, say so precisely (`Stored XSS in profile bio field (self-XSS only; requires the victim to view their own profile)`) rather than defaulting to a bare class name that undersells the specificity, or a dramatized clause the body won't back up.
 
 ## Step 2: the structure every fast-triaged report uses
 
@@ -64,6 +73,7 @@ No oracle judge scores prose quality — the bar here is a different one: does t
 ## References
 
 - HackerOne Hacktivity (publicly disclosed reports) and Bugcrowd Crowdstream: the structural conventions (title shape, section order, impact-scenario framing) this skill generalizes from, without reproducing any single report's specific wording.
+- `reddelexc/hackerone-reports` (15,316 real disclosed reports: program, title, bounty, upvotes, vulnerability class): the actual title patterns Step 1's examples are pulled from, sorted by real bounty per class — this is measured signal, not a guess at what a good title looks like.
 - HackerOne's own Hacker101 "How to write a good vulnerability report" guidance and Bugcrowd's submission guidelines: the severity-justification and scope-confirmation conventions in Steps 4 and 6.
 - FIRST.org CVSS 3.1/4.0 specification: the vector-string justification Step 4 follows.
 - `finding-evidence` skill: the evidence-binding discipline this skill's every claim must trace back to.
