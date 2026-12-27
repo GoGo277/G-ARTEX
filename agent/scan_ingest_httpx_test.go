@@ -2,7 +2,7 @@ package agent
 
 import "testing"
 
-// Shape of one line of `httpx -json` v1.12.0 (the version in the worker image):
+// Shape of one line of `httpx -json` (checked current through v1.13.1; see Dockerfile's HTTPX_VERSION for the pin):
 // "host" is the hostname, the address is in "host_ip" (runner.go: Host:
 // parsed.Hostname(), HostIP: ip).
 func TestScanIngestHttpxHostIP(t *testing.T) {
