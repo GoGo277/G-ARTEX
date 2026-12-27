@@ -36,8 +36,9 @@ type FindingCallbackReader interface {
 type citedExchange struct {
 	role string
 	traffic.AccessExchange
-	callbacks int        // that this request caused, as far as that is known
-	race      *raceBatch // the RaceHTTP call it belongs to, nil when that is not known
+	callbacks int                 // that this request caused, as far as that is known
+	race      *raceBatch          // the RaceHTTP call it belongs to, nil when that is not known
+	smuggling *smugglingDeviation // the desync_probe variant it is the follower of, nil when that is not known
 }
 
 type impactVerdict struct {
@@ -59,6 +60,7 @@ var (
 	impactXXERe       = regexp.MustCompile(` xxe | xml external entit(?:y|ies) | cwe 0*611 `)
 	impactJWTRe       = regexp.MustCompile(` jwt | json web token | algorithm confusion | alg none | cwe 0*347 `)
 	impactRaceRe      = regexp.MustCompile(` race condition | toctou | limit overrun | double spend | cwe 0*(?:362|367) `)
+	impactSmugglingRe = regexp.MustCompile(` request smuggling | http smuggling | http desync | desync attack | response queue poisoning | cwe 0*444 `)
 	impactCORSRe      = regexp.MustCompile(` cors | cross origin resource sharing | access control allow origin | cwe 0*942 `)
 	// A permissive cross-domain policy claim about a plugin file (crossdomain.xml,
 	// clientaccesspolicy.xml) is judged from the file, not from CORS response headers.
@@ -122,6 +124,9 @@ func (t *ToolSet) checkFindingImpact(ctx context.Context, in db.RecordFindingInp
 		}
 		if class == impactClassRace {
 			c.race = raceBatches.find(strconv.FormatInt(t.taskID, 10), x.ID)
+		}
+		if class == impactClassSmuggling {
+			c.smuggling = smugglingDeviations.find(strconv.FormatInt(t.taskID, 10), x.ID)
 		}
 		cited = append(cited, c)
 	}
@@ -193,6 +198,7 @@ func impactClassOf(in db.RecordFindingInput) (class string, judge func([]citedEx
 		{impactClassCachePoison, true, impactCachePoisonRe, nil, judgeCachePoisoning},
 		{impactClassCSV, true, impactCSVClassRe, nil, func(x cites) impactVerdict { return judgeCSVInjection(x) }},
 		{impactClassFileWrite, true, impactFileWriteRe, nil, func(x cites) impactVerdict { return judgeFileWriteTraversal(x) }},
+		{impactClassSmuggling, true, impactSmugglingRe, nil, judgeSmuggling},
 	} {
 		if c.re.MatchString(claim) && (c.not == nil || !c.not.MatchString(claim)) {
 			found = append(found, c)

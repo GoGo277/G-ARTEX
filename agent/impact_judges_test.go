@@ -103,6 +103,7 @@ func TestImpactClasses(t *testing.T) {
 		"XXE": "xxe", "XML External Entity": "xxe", "XML external entities": "xxe", "CWE-611": "xxe",
 		"JWT algorithm confusion": "jwt", "JSON Web Token accepted without signature": "jwt", "alg none": "jwt", "CWE-347": "jwt",
 		"Race condition": "race", "TOCTOU": "race", "Limit overrun": "race", "Double spend": "race", "CWE-362": "race", "CWE-367": "race",
+		"Request smuggling": "request_smuggling", "HTTP smuggling": "request_smuggling", "HTTP desync": "request_smuggling", "Response queue poisoning": "request_smuggling", "CWE-444": "request_smuggling",
 		"Open Redirect": "open_redirect", "XSS": "xss", "IDOR": "access_control",
 		"Unvalidated URL redirect": "open_redirect", "URL redirection to untrusted site": "open_redirect", "CWE-601": "open_redirect",
 		"Cross-site scripting": "xss", "CWE-79": "xss", "BOLA": "access_control", "BFLA": "access_control", "Insecure direct object reference": "access_control",
