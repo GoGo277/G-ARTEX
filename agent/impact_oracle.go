@@ -175,6 +175,8 @@ func impactClassOf(in db.RecordFindingInput) (class string, judge func([]citedEx
 		}},
 		{"access_control", true, impactAccessRe, nil, judgeAccess},
 		{impactClassSQLi, false, impactSQLiRe, impactNotSQLiRe, func(x cites) impactVerdict { return judgeSQLi(x, quiet) }},
+		{impactClassNoSQLi, true, impactNoSQLiRe, nil, func(x cites) impactVerdict { return judgeNoSQLi(x) }},
+		{impactClassCRLF, true, impactCRLFRe, impactNotCRLFRe, func(x cites) impactVerdict { return judgeCRLFInjection(x) }},
 		{impactClassSSTI, false, impactSSTIRe, impactNotSSTIRe, func(x cites) impactVerdict { return judgeSSTI(x, quiet || impactMailRe.MatchString(claim)) }},
 		{impactClassRCE, false, impactRCERe, impactNotRCERe, func(x cites) impactVerdict {
 			return judgeRCE(x, quiet || impactQuietRCERe.MatchString(claim))
