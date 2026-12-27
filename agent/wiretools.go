@@ -1154,6 +1154,11 @@ func runRawHTTPDesync(ctx context.Context, input json.RawMessage, dp *desyncProb
 			raw := append(append([]byte(nil), vr.FollowerResponse.RequestHead...), vr.FollowerResponse.RequestBody...)
 			if id := recordRaw(vr.Variant+"/follower", raw, *vr.FollowerResponse, vr.Error); id != "" {
 				entry["follower_exchange_id"] = id
+				smugglingDeviations.add(&smugglingDeviation{
+					task: wireTaskID(ctx), followerExchangeID: id, baselineExchangeID: baselineID, variant: vr.Variant,
+					baselineMatch: vr.BaselineMatch, statusChanged: vr.StatusChanged, headersChanged: vr.HeadersChanged,
+					skeletonChanged: vr.SkeletonChanged, deviation: vr.Deviation,
+				})
 			}
 		}
 		if vr.CarrierResponse != nil && (vr.CarrierResponse.Truncated || vr.CarrierResponse.Error != "") {
