@@ -134,6 +134,16 @@ func TestImpactOracle(t *testing.T) {
 
 		{"another class", "NoSQL injection", ok, []citedExchange{cite("proof", at, 403, "")}},
 		{"two classes", "Open Redirect to XSS", ok, []citedExchange{cite("proof", at, 403, "")}},
+
+		{"cors reflects origin with credentials", "CORS misconfiguration", ok, []citedExchange{cite("proof", at, 200, "secret", "req:Origin", "https://evil.test", "Access-Control-Allow-Origin", "https://evil.test", "Access-Control-Allow-Credentials", "true")}},
+		{"cors null origin with credentials", "CWE-942", ok, []citedExchange{cite("proof", at, 200, "secret", "Access-Control-Allow-Origin", "null", "Access-Control-Allow-Credentials", "true")}},
+		{"cors wildcard cannot carry credentials", "CORS", refuse, []citedExchange{cite("proof", at, 200, "secret", "req:Origin", "https://evil.test", "Access-Control-Allow-Origin", "*", "Access-Control-Allow-Credentials", "true")}},
+		{"cors no allow-origin header", "cors misconfiguration", refuse, []citedExchange{cite("proof", at, 200, "secret", "req:Origin", "https://evil.test")}},
+		{"cors own origin is not cross-origin", "CORS", refuse, []citedExchange{cite("proof", at, 200, "data", "req:Origin", "https://app.test", "Access-Control-Allow-Origin", "https://app.test", "Access-Control-Allow-Credentials", "true")}},
+		{"cors reflected without credentials", "CORS", doubt, []citedExchange{cite("proof", at, 200, "data", "req:Origin", "https://evil.test", "Access-Control-Allow-Origin", "https://evil.test")}},
+		{"cors credentials but no body to read", "CORS", doubt, []citedExchange{cite("proof", at, 204, "", "req:Origin", "https://evil.test", "Access-Control-Allow-Origin", "https://evil.test", "Access-Control-Allow-Credentials", "true")}},
+		{"cors fixed third-party origin", "CORS", doubt, []citedExchange{cite("proof", at, 200, "data", "req:Origin", "https://evil.test", "Access-Control-Allow-Origin", "https://partner.test", "Access-Control-Allow-Credentials", "true")}},
+		{"cors only a baseline cited", "CORS", doubt, []citedExchange{cite("baseline", at, 200, "data", "Access-Control-Allow-Origin", "https://evil.test", "Access-Control-Allow-Credentials", "true")}},
 	} {
 		got := ok
 		if judge := impactJudge(db.RecordFindingInput{VulnClass: tc.class, Name: "on /go"}); judge != nil {
