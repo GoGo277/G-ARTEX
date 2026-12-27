@@ -1,0 +1,69 @@
+name: wordlist drift
+
+# wordlists/fetch-seclists.sh pins every community wordlist source to a git
+# commit or gist revision with its own sha256, so a run gives the same bytes
+# every time - deliberate, matching Dockerfile's pinned-build philosophy (see
+# docs/pinned-tool-refresh.md). The script's own --check flag only HEAD-checks
+# that the pinned URLs are still reachable; it does not say whether a newer
+# upstream revision exists. Dependabot cannot see a revision pinned inside a
+# bash variable either way. This workflow is independent of pinned-versions.yml
+# on purpose: a wordlist source moving is unrelated to a binary release, so
+# they run on different days rather than being coupled to one schedule.
+#
+# This workflow only reports drift. It never edits fetch-seclists.sh and
+# never opens a pull request: bumping a pin means re-running the full fetch
+# to confirm the merge/dedupe still produce a sane MANIFEST.txt, which is a
+# reviewed, manual step (see the script's own header and
+# docs/pinned-tool-refresh.md). On drift it opens or updates one tracking
+# issue; on no drift it does nothing.
+#
+# ASSETNOTE_DATE (the two Assetnote /data/manual feeds) has no API to check
+# a "latest" value against and is intentionally left out of this check; it
+# is reviewed on its own schedule per docs/pinned-tool-refresh.md.
+
+on:
+  schedule:
+    # Mondays, 08:47 UTC: a quiet day/time, not the hour or half hour.
+    - cron: '47 8 * * 1'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: check pinned wordlist sources against upstream
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          python3 scripts/check_wordlist_versions.py --output-md /tmp/report.md
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: open or update the tracking issue on drift
+        if: steps.check.outputs.exit_code == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          title="Wordlist drift: a pinned community wordlist source is behind upstream"
+          existing="$(gh issue list --search "in:title \"$title\"" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file /tmp/report.md
+          else
+            gh issue create --title "$title" --body-file /tmp/report.md --label enhancement
+          fi
+
+      - name: fail loudly on a lookup error
+        if: steps.check.outputs.exit_code == '2'
+        run: |
+          echo "::error::check_wordlist_versions.py could not check every source (see the job log above); not drawing a drift conclusion this run."
+          exit 1
