@@ -22,7 +22,11 @@ A second account seeing a 200 is a lead; **a second account's request returning 
 - **Batch/array endpoints**: `ids=1,2,3` or a GraphQL batched/aliased query frequently apply authorization per-request but not per-element inside the batch — one call enumerating many IDs can reveal the gap faster than iterating one at a time, and some rate limits that would catch sequential single requests don't catch this.
 - **Method/path variants for the same function**: a listing or admin action reachable at `/api/v1/` where `/api/v2/` or a different casing/trailing-slash variant lacks the same authorization middleware; `X-HTTP-Method-Override`/`X-Method-Override` headers turning a GET into a PUT/DELETE past a method-based check.
 
-## Step 3: the owner/other/control triple — exactly what the oracle compares
+## Step 3: run the comparison with AuthMatrix, not a curl loop
+
+Once an owner's request to an endpoint is recorded, `AuthMatrix` automates exactly the triple the next step describes, and does it for every identity in one call: give it the owner's request as an `endpoints` exchange_id (each endpoint must already be a recorded exchange — record the owner's request for an object first if you haven't), and `identities` (up to 3 other accounts' exchange_ids or fresh credentials) — it replays each endpoint as its owner, then anonymously, then as each given identity, and classes every answer as `access_gap` (this identity got the owner's content, or its mutation was accepted), `public_identical` (the anonymous request got the same content — not a vulnerability by itself), `denied`, or `inconclusive`. It is bounded (24 endpoints, 3 identities, 64 requests a call, one at a time, stops on a rate limit or bot check) and reads-only by default; pass `allow_mutations` to also let it send state-changing requests, but only against your own test accounts' objects, and only up to the first identity accepted per route. It never creates a finding by itself — every `access_gap` row is a lead: confirm who actually owns the object and who should be entitled to it before citing it in `report_finding`, same as any other lead in this skill.
+
+## Step 4: the owner/other/control triple — exactly what the oracle compares
 
 For a **GET**, same request shape (method, URL, body), the comparison the oracle runs is content-based, so cite all three:
 1. **Owner**: the account that should see this object, succeeding, with recognizable content.
@@ -33,7 +37,7 @@ A denial (401/403, or a redirect to a login page) in the "other" slot does not d
 
 **State-changing requests (BFLA — POST/PUT/PATCH/DELETE) don't need the content comparison at all**: the oracle accepts a state-changing proof as soon as the other account's request *succeeds* on the same route the owner's succeeds on, no content match required, because the action completing for the wrong identity is the proof (an order cancelled, a role changed, a message deleted). Prioritize these when available — they're a one-request proof instead of three.
 
-## Step 4: BFLA-specific checks beyond plain ID swapping
+## Step 5: BFLA-specific checks beyond plain ID swapping
 
 - Admin/internal endpoints reachable with a regular user's token simply because no role check exists on that specific route, even though the UI never links to it (found via `api-recon`'s endpoint discovery, or by diffing an admin and non-admin account's available routes from the same API spec/OpenAPI doc).
 - A feature flag or role claim in a JWT/session that the client checks but the server trusts the client to have already enforced (pairs directly with the `jwt-auth` skill's claim-forgery methodology: flip a role claim, then test the specific BFLA route here).
@@ -52,5 +56,5 @@ Cite the owner exchange, the other-account (or other-object) exchange with its c
 ## References
 
 - PortSwigger Web Security Academy, Access control vulnerabilities: the horizontal/vertical and ID-enumeration taxonomy Steps 1–2 follow.
-- OWASP API Security Top 10, API1 (BOLA) and API5 (BFLA): the object- vs function-level distinction Steps 3–4 follow.
-- `jwt-auth` skill: claim-forging methodology this skill's Step 4 chains into for token-driven BFLA.
+- OWASP API Security Top 10, API1 (BOLA) and API5 (BFLA): the object- vs function-level distinction Steps 4–5 follow.
+- `jwt-auth` skill: claim-forging methodology this skill's Step 5 chains into for token-driven BFLA.
